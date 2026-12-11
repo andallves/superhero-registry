@@ -1,23 +1,13 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-
 import { ResultComponent } from './result.component';
 
 describe('ResultComponent', () => {
-  let component: ResultComponent;
-  let fixture: ComponentFixture<ResultComponent>;
-
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [ResultComponent]
-    })
-    .compileComponents();
-
-    fixture = TestBed.createComponent(ResultComponent);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
-  });
-
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('escreve a quantidade no singular e no plural', () => {
+    const component = new ResultComponent();
+    component.totalSuperHeroes = 0;
+    expect(component.subtitle).toBe('Nenhum super-herói encontrado');
+    component.totalSuperHeroes = 1;
+    expect(component.subtitle).toBe('1 super-herói encontrado');
+    component.totalSuperHeroes = 3;
+    expect(component.subtitle).toBe('3 super-heróis encontrados');
   });
 });

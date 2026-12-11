@@ -17,6 +17,24 @@ body {
 }
 
 button {
-  outline: none;
   border: none;
+}
+
+/* Foco visível para quem navega pelo teclado */
+:focus-visible {
+  outline: .2rem solid $primaryColor;
+  outline-offset: .2rem;
+}
+
+/* Texto só para leitores de tela */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

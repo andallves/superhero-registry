@@ -1,146 +1,170 @@
-import {Component, EventEmitter, Input, Output, SimpleChanges} from '@angular/core';
-import {FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
-import {NgForOf, NgIf} from '@angular/common';
-import {Superhero, Superpoder} from '../../../core/types/hero';
-import {LoadingComponent} from '../loading/loading.component';
-import {SuperpowerService} from '../../../core/services/superpower.service';
-import {Response} from '../../../core/types/response';
+import { Component, EventEmitter, HostListener, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Superhero, Superpoder } from '../../../core/types/hero';
+import { LoadingComponent } from '../loading/loading.component';
+import { normalizeText } from '../../../core/utils/hero-filter';
 
 @Component({
   selector: 'app-hero-modal',
   standalone: true,
-  imports: [
-    ReactiveFormsModule,
-    NgIf,
-    NgForOf,
-    LoadingComponent
-  ],
+  imports: [ReactiveFormsModule, LoadingComponent],
   templateUrl: './hero-modal.component.html',
-  styleUrl: './hero-modal.component.scss'
+  styleUrl: './hero-modal.component.scss',
 })
-export class HeroModalComponent {
+export class HeroModalComponent implements OnInit, OnChanges {
   @Input() showModal = false;
   @Input() heroData: Superhero | null = null;
-  @Input() isLoading: boolean = false;
+  /** Controlado pelo componente pai enquanto a API responde */
+  @Input() isLoading = false;
   @Input() allPowers: Superpoder[] = [];
   @Output() closeModal = new EventEmitter<void>();
   @Output() saveHero = new EventEmitter<Superhero>();
   @Output() updateHero = new EventEmitter<Superhero>();
 
-  powerInput = new FormControl('');
+  powerInput = new FormControl('', { nonNullable: true });
   filteredPowers: Superpoder[] = [];
   selectedPowers: Superpoder[] = [];
   showSuggestions = false;
 
-  heroForm: FormGroup;
+  readonly heroForm: FormGroup;
 
-  constructor(private readonly fb: FormBuilder, private readonly superpowerService: SuperpowerService) {
+  constructor(private readonly fb: FormBuilder) {
     this.heroForm = this.fb.group({
-      id: [''],
-      nome: ['', Validators.required],
-      nomeHeroi: ['', Validators.required],
-      heroisSuperPoderes: [[], Validators.required],
-      peso: ['', Validators.required],
-      altura: ['', Validators.required],
+      nome: ['', [Validators.required, Validators.maxLength(120)]],
+      nomeHeroi: ['', [Validators.required, Validators.maxLength(120)]],
+      altura: [null as number | null, [Validators.required, Validators.min(0.1), Validators.max(10)]],
+      peso: [null as number | null, [Validators.required, Validators.min(1), Validators.max(1000)]],
     });
-
   }
 
   ngOnInit(): void {
-    this.powerInput.valueChanges.subscribe(value => {
-      if (value) {
-        const input = value.toLowerCase();
-        this.filteredPowers = this.allPowers.filter(p =>
-          p.nome.toLowerCase().includes(input) && !this.selectedPowers.some(sp => sp.id === p.id)
-        );
-        this.showSuggestions = true;
-      } else {
-        this.filteredPowers = this.allPowers.filter(p => !this.selectedPowers.includes(p));
-        this.showSuggestions = true;
-      }
-    });
+    this.powerInput.valueChanges.subscribe((value) => this.updateSuggestions(value));
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['heroData'] && this.heroData) {
-      this.heroForm.patchValue(this.heroData);
-      const initialSelectedPowers = (this.heroData.heroisSuperPoderes || [])
-        .map(hsp => this.allPowers.find(p => p.id === hsp.superPoderId))
-        .filter((p): p is Superpoder => !!p);
-
-      // Garante que os poderes iniciais sejam únicos
-      this.selectedPowers = Array.from(new Set(initialSelectedPowers.map(p => p.id)))
-        .map(id => initialSelectedPowers.find(p => p.id === id)!)
-        .filter((p): p is Superpoder => !!p); // Adicionado para garantir que o tipo seja Superpoder
-
-    } else if (changes['heroData'] && !this.heroData) { // Adicionando condição para quando heroData se torna null
-      this.heroForm.reset();
-      this.selectedPowers = [];
+    // reabrir o modal sempre parte do herói atual (ou de um formulário vazio)
+    if ((changes['heroData'] || changes['showModal']) && this.showModal) {
+      this.fillForm();
+    }
+    if (changes['allPowers'] && this.heroData) {
+      this.selectedPowers = this.powersOf(this.heroData);
     }
   }
 
-  handleCloseModal() {
+  get isEditing(): boolean {
+    return !!this.heroData;
+  }
+
+  get powersInvalid(): boolean {
+    return this.heroForm.touched && this.selectedPowers.length === 0;
+  }
+
+  /** Mensagem de erro de um campo, só depois que a pessoa mexeu nele */
+  errorFor(field: 'nome' | 'nomeHeroi' | 'altura' | 'peso'): string | null {
+    const control = this.heroForm.get(field);
+    if (!control || !control.invalid || !control.touched) return null;
+    if (control.hasError('required')) return 'Campo obrigatório.';
+    if (control.hasError('min')) return `Informe um valor maior ou igual a ${control.errors?.['min'].min}.`;
+    if (control.hasError('max')) return `Informe um valor até ${control.errors?.['max'].max}.`;
+    if (control.hasError('maxlength')) return 'Texto muito longo.';
+    return 'Valor inválido.';
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showModal && !this.isLoading) this.handleCloseModal();
+  }
+
+  handleCloseModal(): void {
     this.closeModal.emit();
   }
 
-  onSubmit() {
-    this.isLoading = true;
-    if (this.heroForm.valid) {
-      this.heroForm.patchValue({
-        heroisSuperPoderes: this.selectedPowers.map(power => ({
-          superPoderId: power.id
-        }))
-      });
-      if (this.heroData) {
-        this.updateHero.emit(this.heroForm.value);
-      } else {
-        this.saveHero.emit(this.heroForm.value);
-      }
+  onSubmit(): void {
+    this.heroForm.markAllAsTouched();
+    if (this.heroForm.invalid || this.selectedPowers.length === 0 || this.isLoading) return;
+
+    const value = this.heroForm.getRawValue();
+    // números de verdade: a API recebe float e recusa texto
+    const hero: Superhero = {
+      id: this.heroData?.id ?? 0,
+      nome: value.nome.trim(),
+      nomeHeroi: value.nomeHeroi.trim(),
+      altura: Number(value.altura),
+      peso: Number(value.peso),
+      heroisSuperPoderes: this.selectedPowers.map((power) => ({ superPoderId: power.id })),
+    };
+
+    if (this.heroData) {
+      this.updateHero.emit(hero);
+    } else {
+      const { id: _ignored, ...newHero } = hero;
+      this.saveHero.emit(newHero as Superhero);
     }
   }
 
-  onFocusInput() {
-    this.filteredPowers = this.allPowers.filter(p => !this.selectedPowers.some(sp => sp.id === p.id));
-    this.showSuggestions = true;
+  onFocusInput(): void {
+    this.updateSuggestions(this.powerInput.value);
   }
 
-  onBlurInput() {
-    setTimeout(() => {
-      this.showSuggestions = false;
-    }, 100);
+  onBlurInput(): void {
+    // espera o clique numa sugestão antes de fechar a lista
+    setTimeout(() => (this.showSuggestions = false), 150);
   }
 
   addPowerFromInput(event: KeyboardEvent): void {
-    const input = (event.target as HTMLInputElement);
-    const value = input.value.trim();
-
+    const value = this.powerInput.value.trim();
     if ((event.key === 'Enter' || event.key === ',') && value) {
       event.preventDefault();
-      const matchedPower = this.allPowers.find(p => p.nome.toLowerCase() === value.toLowerCase());
-      if (matchedPower) {
-        this.addPower(matchedPower);
-      }
-      input.value = '';
-      this.powerInput.setValue('');
+      const query = normalizeText(value);
+      const match =
+        this.allPowers.find((p) => normalizeText(p.nome) === query) ?? (this.filteredPowers.length === 1 ? this.filteredPowers[0] : undefined);
+      if (match) this.selectFromDropdown(match);
     }
   }
 
   addPower(power: Superpoder): void {
-    if (!this.selectedPowers.some(p => p.id === power.id)) {
-      this.selectedPowers.push(power);
-      this.heroForm.patchValue({ heroisSuperPoderes: this.selectedPowers });
+    if (!this.selectedPowers.some((p) => p.id === power.id)) {
+      this.selectedPowers = [...this.selectedPowers, power];
     }
   }
 
   removePower(power: Superpoder): void {
-    this.selectedPowers = this.selectedPowers.filter(p => p.id !== power.id);
-    this.heroForm.patchValue({ heroisSuperPoderes: this.selectedPowers });
+    this.selectedPowers = this.selectedPowers.filter((p) => p.id !== power.id);
   }
 
   selectFromDropdown(power: Superpoder): void {
     this.addPower(power);
-    this.filteredPowers = [];
     this.powerInput.setValue('');
     this.showSuggestions = false;
+  }
+
+  private updateSuggestions(value: string): void {
+    const query = normalizeText(value ?? '');
+    this.filteredPowers = this.allPowers.filter(
+      (p) => !this.selectedPowers.some((sp) => sp.id === p.id) && (!query || normalizeText(p.nome).includes(query)),
+    );
+    this.showSuggestions = true;
+  }
+
+  private fillForm(): void {
+    this.heroForm.reset();
+    this.powerInput.setValue('', { emitEvent: false });
+    this.showSuggestions = false;
+    if (this.heroData) {
+      this.heroForm.patchValue({
+        nome: this.heroData.nome,
+        nomeHeroi: this.heroData.nomeHeroi,
+        altura: this.heroData.altura,
+        peso: this.heroData.peso,
+      });
+      this.selectedPowers = this.powersOf(this.heroData);
+    } else {
+      this.selectedPowers = [];
+    }
+  }
+
+  private powersOf(hero: Superhero): Superpoder[] {
+    const ids = new Set((hero.heroisSuperPoderes ?? []).map((hsp) => hsp.superPoderId));
+    return this.allPowers.filter((power) => ids.has(power.id));
   }
 }

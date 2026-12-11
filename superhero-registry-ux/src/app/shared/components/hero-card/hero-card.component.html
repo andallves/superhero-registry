@@ -5,7 +5,9 @@
     </div>
     <div class="card__actions">
       <button
+        type="button"
         class="card__actions--edit"
+        [attr.aria-label]="'Editar ' + hero.nomeHeroi"
         (click)="handleClickEdit(hero.id)"
       >
         <img
@@ -16,7 +18,9 @@
           alt="" />
       </button>
       <button
+        type="button"
         class="card__actions--delete"
+        [attr.aria-label]="'Excluir ' + hero.nomeHeroi"
         (click)="handleClickDelete(hero.id)"
       >
         <img
@@ -52,12 +56,12 @@
       </div>
       <div class="card__info">
         <div class="card__info--container">
-          <h2>Altura</h2>
-          <span>{{ hero.altura }}</span>
+          <h4>Altura</h4>
+          <span>{{ hero.altura | number: '1.2-2' : 'pt-BR' }} m</span>
         </div>
         <div class="card__info--container">
-          <h2>Peso</h2>
-          <span>{{ hero.peso }}</span>
+          <h4>Peso</h4>
+          <span>{{ hero.peso | number: '1.0-1' : 'pt-BR' }} kg</span>
         </div>
       </div>
     </div>
@@ -65,7 +69,11 @@
     <div class="card__powers">
       <span class="card__powers--title">Poderes</span>
       <div class="card__powers--container">
-        <span class="card__powers--item" *ngFor="let power of hero.heroisSuperPoderes">{{ power.superPoderId | superpoderNome: allPowers }}</span>
+        @for (power of hero.heroisSuperPoderes; track power.superPoderId) {
+          <span class="card__powers--item">{{ power.superPoderId | superpoderNome: allPowers }}</span>
+        } @empty {
+          <span class="card__powers--empty">Nenhum poder cadastrado</span>
+        }
       </div>
     </div>
   </div>

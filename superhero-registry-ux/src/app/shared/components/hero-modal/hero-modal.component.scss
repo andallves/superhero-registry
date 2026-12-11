@@ -173,3 +173,33 @@ label {
     }
   }
 }
+
+.field {
+  display: flex;
+  flex-direction: column;
+
+  &__error {
+    min-height: 1.6rem;
+    margin-top: .4rem;
+    font-size: 1.2rem;
+    color: #dc2626;
+  }
+}
+
+input[aria-invalid="true"] {
+  border-color: #dc2626 !important;
+}
+
+.suggestions__item {
+  width: 100%;
+  padding: .8rem 1rem;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(37, 99, 235, .08);
+  }
+}

@@ -44,7 +44,7 @@ Este projeto tem como objetivo cadastrar super-heróis e seus respectivos superp
 
 ## ✅ Funcionalidades
 
-- 🔍 Listar heróis
+- 🔍 Listar heróis e buscar por nome ou por ID
 - ➕ Cadastrar herói e seus poderes
 - ✏️ Editar informações do herói
 - ❌ Remover herói
@@ -147,16 +147,25 @@ src/
 1. Clone o repositório:
    ```bash
    git clone https://github.com/andallves/superhero-registry.git
-   cd superher-registry/superhero-registry-ux
-   
+   cd superhero-registry/superhero-registry-ux
+   ```
+
 2. Instale as dependências:
    ```bash
    npm install
+   ```
 
-3. Execute o projeto localmente:
+3. Execute o projeto localmente (a API precisa estar rodando em `http://localhost:5177`):
    ```bash
-    ng serve
-    Acesse no navegador: http://localhost:4200
+   npm start
+   ```
+   Acesse no navegador: http://localhost:4200
+
+4. Rode os testes unitários (Karma + Jasmine):
+   ```bash
+   npm test          # modo interativo, abre o Chrome
+   npm run test:ci   # uma vez, no Chrome sem interface, com cobertura
+   ```
 
 ## ▶️ Como Executar Backend
 
