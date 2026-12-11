@@ -1,17 +1,19 @@
 import {Component, EventEmitter, Input, Output} from '@angular/core';
-import {NgForOf, NgOptimizedImage} from '@angular/common';
+import {DecimalPipe, NgOptimizedImage, registerLocaleData} from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+
+// formato brasileiro para altura e peso (1,90 m; 95 kg)
+registerLocaleData(localePt, 'pt-BR');
 import {Superhero, Superpoder} from '../../../core/types/hero';
 import {SuperpoderNomePipe} from '../../../core/pipes/superpoder-nome.pipe';
-import {SweetAlert2Module} from '@sweetalert2/ngx-sweetalert2';
 
 @Component({
   selector: 'app-hero-card',
   standalone: true,
   imports: [
     NgOptimizedImage,
-    NgForOf,
+    DecimalPipe,
     SuperpoderNomePipe,
-    SweetAlert2Module,
   ],
   templateUrl: './hero-card.component.html',
   styleUrl: './hero-card.component.scss'

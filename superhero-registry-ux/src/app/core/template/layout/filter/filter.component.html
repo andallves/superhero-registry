@@ -1,15 +1,19 @@
-<div class="filter">
+<form class="filter" role="search" (ngSubmit)="onSearch()">
+  <label class="sr-only" for="filter-input">Buscar herói por nome ou ID</label>
   <input
     class="filter__input"
     name="filter-input"
     id="filter-input"
-    placeholder="Procurar por ID"
-    [(ngModel)]="filterId"
-    (keyup.enter)="onSearch()" />
-  <button (click)="onSearch()">
-    <img [ngSrc]="'assets/search.png'" width="20" height="20" alt="botão de buscar" />
+    type="search"
+    placeholder="Buscar por nome ou ID"
+    autocomplete="off"
+    [(ngModel)]="term" />
+  <button type="submit" aria-label="Buscar">
+    <img [ngSrc]="'assets/search.png'" width="20" height="20" alt="" />
   </button>
-  <button (click)="onClear()" *ngIf="showClearButton">
-    <span>x</span>
-  </button>
-</div>
+  @if (showClearButton) {
+    <button type="button" (click)="onClear()" aria-label="Limpar busca">
+      <span aria-hidden="true">×</span>
+    </button>
+  }
+</form>

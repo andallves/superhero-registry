@@ -19,7 +19,7 @@
     background-color: $whiteColor;
     box-shadow: 0 0 0.1rem 0.1rem rgba(0,0,0,0.1);
 
-    &[placeholder] {
+    &::placeholder {
       color: $grayColor;
     }
 

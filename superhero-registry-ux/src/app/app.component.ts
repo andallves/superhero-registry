@@ -1,191 +1,197 @@
-import { Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import {NgFor, NgOptimizedImage} from '@angular/common';
-import {NavbarComponent} from './core/template/layout/navbar/navbar.component';
-import {FilterComponent} from './core/template/layout/filter/filter.component';
-import {HeroCardComponent} from './shared/components/hero-card/hero-card.component';
-import {HeroService} from './core/services/hero.service';
-import {Superhero, Superpoder} from './core/types/hero';
-import {ResultComponent} from './shared/components/result/result.component';
-import {Response} from './core/types/response';
-import {HeroModalComponent} from './shared/components/hero-modal/hero-modal.component';
-import {SuperpowerService} from './core/services/superpower.service';
-import Swal from 'sweetalert2';
-import {LoadingComponent} from './shared/components/loading/loading.component';
+import { Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { finalize } from 'rxjs';
+import { NavbarComponent } from './core/template/layout/navbar/navbar.component';
+import { FilterComponent } from './core/template/layout/filter/filter.component';
+import { HeroCardComponent } from './shared/components/hero-card/hero-card.component';
+import { ResultComponent } from './shared/components/result/result.component';
+import { HeroModalComponent } from './shared/components/hero-modal/hero-modal.component';
+import { LoadingComponent } from './shared/components/loading/loading.component';
+import { HeroService } from './core/services/hero.service';
+import { SuperpowerService } from './core/services/superpower.service';
+import { NotificationService } from './core/services/notification.service';
+import { Superhero, Superpoder } from './core/types/hero';
+import { filterHeroesByName } from './core/utils/hero-filter';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, NgOptimizedImage, NavbarComponent, FilterComponent, HeroCardComponent, NgFor, ResultComponent, HeroModalComponent, LoadingComponent],
+  imports: [NavbarComponent, FilterComponent, HeroCardComponent, ResultComponent, HeroModalComponent, LoadingComponent],
   templateUrl: './app.component.html',
-  styleUrl: './app.component.scss'
+  styleUrl: './app.component.scss',
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   showModal = false;
+  /** Carregando a lista de heróis */
   isLoading = false;
+  /** Salvando ou excluindo (bloqueia o formulário, mas mantém a lista na tela) */
+  isSaving = false;
+  loadError: string | null = null;
   editingHero: Superhero | null = null;
   heroes: Superhero[] = [];
   allPowers: Superpoder[] = [];
+  nameFilter = '';
+  /** A lista atual veio de uma busca por ID (e não da listagem completa) */
+  private showingIdResult = false;
 
-  constructor(private readonly heroService: HeroService, private readonly superpowerService: SuperpowerService) {
-    this.isLoading = true;
-  }
+  constructor(
+    private readonly heroService: HeroService,
+    private readonly superpowerService: SuperpowerService,
+    private readonly notification: NotificationService,
+  ) {}
 
   ngOnInit(): void {
+    this.getAllPowers();
     this.getAllHeroes();
   }
 
+  /** Lista exibida: todos os heróis carregados, filtrados pelo nome digitado */
+  get visibleHeroes(): Superhero[] {
+    return filterHeroesByName(this.heroes, this.nameFilter);
+  }
+
+  get resultTitle(): string {
+    return this.nameFilter ? `Resultados para "${this.nameFilter}"` : 'Todos os SuperHeróis';
+  }
+
   getAllHeroes(): void {
-    this.heroService.getAllHeroes().subscribe({
-      next: (data: Response<Superhero>) => {
-        console.log(data.resultado)
-        this.heroes = data.resultado;
-      },
-      error: (erro) => console.log(erro),
-      complete: () => this.isLoading = false,
-    });
+    this.showingIdResult = false;
+    this.isLoading = true;
+    this.loadError = null;
+    this.heroService
+      .getAllHeroes()
+      .pipe(finalize(() => (this.isLoading = false)))
+      .subscribe({
+        next: (data) => (this.heroes = data.resultado ?? []),
+        error: () => {
+          this.heroes = [];
+          this.loadError = 'Não foi possível carregar os heróis. Verifique se a API está rodando e tente novamente.';
+        },
+      });
+  }
 
-    this.isLoading = false;
-
+  getAllPowers(): void {
     this.superpowerService.getAllSuperpowers().subscribe({
-      next: (data: Response<Superpoder>) => {
-        this.allPowers = data.resultado;
-      }
+      next: (data) => (this.allPowers = data.resultado ?? []),
+      error: () => (this.allPowers = []),
     });
   }
 
-
-  addButtonClick() {
+  addButtonClick(): void {
     this.editingHero = null;
     this.showModal = true;
   }
 
-  editButtonClick(hero: Superhero) {
+  editButtonClick(hero: Superhero): void {
     this.editingHero = hero;
     this.showModal = true;
   }
 
-  handleSave(hero: Superhero) {
+  async handleSave(hero: Superhero): Promise<void> {
+    const confirmed = await this.notification.confirm(
+      'Criar herói?',
+      `Deseja cadastrar ${hero.nomeHeroi}?`,
+      'Sim, criar',
+    );
+    if (!confirmed) return;
+
+    this.isSaving = true;
+    this.heroService
+      .saveHero(hero)
+      .pipe(finalize(() => (this.isSaving = false)))
+      .subscribe({
+        next: () => {
+          this.notification.success('Criado!', 'Herói criado com sucesso!');
+          this.showModal = false;
+          this.getAllHeroes();
+        },
+        error: (error: HttpErrorResponse) => this.notification.error(this.describeError(error, 'criar o herói')),
+      });
+  }
+
+  async handleUpdate(hero: Superhero): Promise<void> {
+    const confirmed = await this.notification.confirm(
+      'Salvar alterações?',
+      `Deseja salvar as alterações em ${hero.nomeHeroi}?`,
+      'Sim, salvar',
+    );
+    if (!confirmed) return;
+
+    this.isSaving = true;
+    this.heroService
+      .updateHero(hero.id, hero)
+      .pipe(finalize(() => (this.isSaving = false)))
+      .subscribe({
+        next: () => {
+          this.notification.success('Atualizado!', 'Herói atualizado com sucesso!');
+          this.showModal = false;
+          this.getAllHeroes();
+        },
+        error: (error: HttpErrorResponse) => this.notification.error(this.describeError(error, 'atualizar o herói')),
+      });
+  }
+
+  async handleDelete(hero: Superhero): Promise<void> {
+    const confirmed = await this.notification.confirm(
+      'Excluir herói?',
+      `Tem certeza que deseja excluir ${hero.nomeHeroi}? Esta ação não poderá ser desfeita.`,
+      'Sim, excluir',
+    );
+    if (!confirmed) return;
+
+    this.isSaving = true;
+    this.heroService
+      .deleteHero(hero.id)
+      .pipe(finalize(() => (this.isSaving = false)))
+      .subscribe({
+        next: () => {
+          this.notification.success('Excluído!', 'Herói excluído com sucesso.');
+          this.heroes = this.heroes.filter((item) => item.id !== hero.id);
+        },
+        error: (error: HttpErrorResponse) => this.notification.error(this.describeError(error, 'excluir o herói')),
+      });
+  }
+
+  handleSearchById(id: number): void {
+    this.nameFilter = '';
+    this.showingIdResult = true;
     this.isLoading = true;
-    Swal.fire({
-      icon: "question",
-      title: 'Tem certeza',
-      text: 'Tem certeza que deseja criar este herói?',
-      confirmButtonText: 'Sim, Criar!',
-      showCancelButton: true,
-      cancelButtonText: 'Cancelar',
-      focusConfirm: true
-    }).then((response) => {
-      if (response.isConfirmed) {
-        this.heroService.saveHero(hero).subscribe({
-          next: () => {
-            Swal.fire('Criado!', 'Herói criado com sucesso!', 'success');
-            this.getAllHeroes();
-          },
-          error: (error) => {
-            Swal.fire({
-              icon: "error",
-              title: 'Ops',
-              text: 'Ocorreu um erro.',
-            })
-          },
-          complete: () => {
-            this.showModal = false;
-            this.isLoading = false;
+    this.loadError = null;
+    this.heroService
+      .getById(id)
+      .pipe(finalize(() => (this.isLoading = false)))
+      .subscribe({
+        next: (hero) => (this.heroes = hero ? [hero] : []),
+        error: (error: HttpErrorResponse) => {
+          this.heroes = [];
+          if (error.status !== 404) {
+            this.notification.error(this.describeError(error, 'buscar o herói'));
           }
-        })
-      }
-    })
+        },
+      });
   }
 
-  handleUpdate(hero: Superhero) {
-    this.isLoading = true;
-    Swal.fire({
-      icon: "question",
-      title: 'Tem certeza',
-      text: 'Deseja salvar as alterações feitas neste herói?',
-      confirmButtonText: 'Sim, Salvar!',
-      showCancelButton: true,
-      cancelButtonText: 'Cancelar',
-      focusConfirm: true
-    }).then((response) => {
-      if (response.isConfirmed) {
-        this.heroService.updateHero(hero.id, hero).subscribe({
-          next: () => {
-            Swal.fire('Atualizado!', 'Herói atualizado com sucesso!', 'success');
-            this.getAllHeroes();
-          },
-          error: (error) => {
-            Swal.fire({
-              icon: "error",
-              title: 'Ops',
-              text: 'Ocorreu um erro.',
-            })
-            console.log(error)
-            this.isLoading = false;
-          },
-          complete: () => {
-            this.showModal = false;
-            this.isLoading = false;
-          }
-        })
-      }
-    })
+  handleSearchByName(term: string): void {
+    // a busca por ID substitui a lista; ao voltar a buscar por nome, recarrega todos
+    if (this.showingIdResult) this.getAllHeroes();
+    this.nameFilter = term;
   }
 
-  handleDelete(id: number) {
-    this.isLoading = true;
-    Swal.fire({
-      icon: "question",
-      title: 'Tem certeza',
-      text: 'Tem certeza que deseja excluir este herói? Esta ação não poderá ser desfeita.',
-      confirmButtonText: 'Sim, Excluir!',
-      showCancelButton: true,
-      cancelButtonText: 'Cancelar',
-      focusConfirm: true
-    }).then((response) => {
-      if (response.isConfirmed) {
-        this.heroService.deleteHero(id).subscribe({
-          next: () => {
-            Swal.fire('Excluído!', 'Herói excluído com sucesso.', 'success');
-            this.heroes = this.heroes.filter(hero => hero.id != id);
-          },
-          error: (error) => {
-            Swal.fire({
-              icon: "error",
-              title: 'Ops',
-              text: 'Ocorreu um erro.',
-            })
-          },
-          complete: () => {
-            this.showModal = false;
-            this.isLoading = false;
-
-          }
-        })
-      }
-    })
+  handleClearFilter(): void {
+    this.nameFilter = '';
+    this.getAllHeroes();
   }
 
-  handleSearchById(id: number) {
-    if (!id) return;
-    console.log(id);
-    this.heroService.getById(id).subscribe({
-      next: (hero) => {
-        this.heroes = [hero];
-      },
-      error: (erro) => {
-        console.log(erro)
-        Swal.fire({
-          icon: "error",
-          title: 'Ops',
-          text: 'Heroi não encontrado.',
-        })
-      }
-    });
-  }
-
-  handleCloseModal() {
+  handleCloseModal(): void {
     this.showModal = false;
+    this.editingHero = null;
+  }
+
+  /** Mensagem amigável a partir do erro da API */
+  private describeError(error: HttpErrorResponse, action: string): string {
+    if (error?.status === 0) return `Não foi possível ${action}: a API não respondeu.`;
+    const apiErrors: unknown = error?.error?.erros ?? error?.error?.errors;
+    if (Array.isArray(apiErrors) && apiErrors.length) return apiErrors.join(' ');
+    return `Ocorreu um erro ao ${action}. Tente novamente.`;
   }
 }

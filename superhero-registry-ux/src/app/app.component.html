@@ -2,32 +2,40 @@
   <app-navbar (addButtonClicked)="addButtonClick()"></app-navbar>
   <app-filter
     (searchById)="handleSearchById($event)"
-    (clearFilter)="getAllHeroes()"
+    (searchByName)="handleSearchByName($event)"
+    (clearFilter)="handleClearFilter()"
   ></app-filter>
-  <app-result [totalSuperHeroes]="heroes.length"></app-result>
+  <app-result [title]="resultTitle" [totalSuperHeroes]="visibleHeroes.length"></app-result>
 
-  @if (!isLoading) {
+  @if (isLoading) {
+    <div class="loading-container" role="status" aria-live="polite">
+      <app-loading [large]="true"></app-loading>
+      <span class="sr-only">Carregando heróis…</span>
+    </div>
+  } @else if (loadError) {
+    <div class="feedback" role="alert">
+      <p>{{ loadError }}</p>
+      <button type="button" class="feedback__button" (click)="getAllHeroes()">Tentar novamente</button>
+    </div>
+  } @else {
     <div class="cards-container">
-      @for (hero of heroes; track $index) {
+      @for (hero of visibleHeroes; track hero.id) {
         <app-hero-card
           [hero]="hero"
           [allPowers]="allPowers"
-          (deleteHeroClicked)="handleDelete(hero.id)"
+          (deleteHeroClicked)="handleDelete(hero)"
           (editHeroClicked)="editButtonClick(hero)"
         ></app-hero-card>
       } @empty {
-        <p>Não há heróis para serem exibidos.</p>
+        <p class="feedback">Nenhum herói encontrado.</p>
       }
     </div>
-  } @else {
-    <div class="loading-container">
-      <app-loading [large]="true"></app-loading>
-    </div>
   }
+
   <app-hero-modal
     [showModal]="showModal"
     [heroData]="editingHero"
-    [isLoading]="isLoading"
+    [isLoading]="isSaving"
     [allPowers]="allPowers"
     (closeModal)="handleCloseModal()"
     (saveHero)="handleSave($event)"
